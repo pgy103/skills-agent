@@ -29,3 +29,17 @@ Claude Code에서 쓰는 스킬과 서브에이전트 모음입니다.
 3. 봇에게 아무 메시지나 보낸 뒤 `python3 .claude/skills/it-news-report/scripts/send_telegram.py --chat-id`로 나온 `TELEGRAM_CHAT_ID=...` 줄을 `.env`에 넣습니다.
 
 `.env`와 `reports/`는 `.gitignore`에 들어 있어 올라가지 않습니다.
+
+## 자동 검토 (GitHub Actions)
+
+`main`에 푸시할 때 `.claude/skills/` 또는 `.claude/agents/`가 바뀌었으면 `.github/workflows/skill-review.yml`이 실행됩니다.
+
+1. 바뀐 스킬을 찾습니다. 에이전트만 바뀌었으면 모든 스킬이 대상입니다.
+2. Claude Code CLI가 `skill-reviewer` 서브에이전트에게 검토를 맡깁니다. 파일 수정, 커밋, 외부 전송은 막혀 있습니다.
+3. 검토 보고서를 해당 커밋의 댓글과 Actions 실행 요약에 남깁니다.
+
+Actions 탭의 **Skill review → Run workflow**로 전체 스킬을 직접 검토할 수도 있습니다.
+
+필요한 비밀값(Settings → Secrets and variables → Actions)은 둘 중 하나입니다.
+- `CLAUDE_CODE_OAUTH_TOKEN`: Pro/Max 구독. 내 컴퓨터에서 `claude setup-token`으로 발급
+- `ANTHROPIC_API_KEY`: API 키
