@@ -30,6 +30,7 @@ Claude Code에서 쓰는 스킬과 서브에이전트 모음입니다.
 3. 봇에게 아무 메시지나 보낸 뒤 `python3 .claude/skills/it-news-report/scripts/send_telegram.py --chat-id`로 나온 `TELEGRAM_CHAT_ID=...` 줄을 `.env`에 넣습니다.
 
 `.env`와 `reports/`는 `.gitignore`에 들어 있어 올라가지 않습니다.
+`.claude/` 폴더만 다른 프로젝트에 복사해 쓸 때는 그 프로젝트의 `.gitignore`에도 `.env`, `reports/`, `send_log.txt`를 먼저 넣으세요.
 
 ## 자동 검토 (GitHub Actions)
 

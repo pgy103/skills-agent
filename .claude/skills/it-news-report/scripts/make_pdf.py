@@ -178,6 +178,8 @@ def main():
     src = Path(ap.parse_args().report).resolve()
     if not src.is_file():
         sys.exit(f"보고서 파일이 없습니다: {src.name}")
+    if src.suffix.lower() != ".md":  # .html 등을 주면 중간 파일이 원본을 덮어쓰므로 막는다
+        sys.exit(f"보고서는 .md 파일이어야 합니다: {src.name}")
     try:
         md = src.read_text(encoding="utf-8")
     except UnicodeDecodeError:
