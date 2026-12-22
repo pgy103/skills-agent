@@ -1,0 +1,12 @@
+[
+  {"card": 1, "claim": "표지 질문", "verdict": "의견", "source": ""},
+  {"card": 2, "claim": "난방 등으로 건조해지기 쉽고 호흡기·알레르기질환이 생길 수 있음", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+  {"card": 3, "claim": "겨울철 적정 실내습도 40~50%, 실내온도 18~20℃", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+  {"card": 4, "claim": "젖은 빨래·수건 널기, 물 떠 놓기, 화분·수경식물", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+  {"card": 5, "claim": "물 매일 교체, 진동자·물통 이틀마다 닦기, 주 1회 중성세제 세척 후 3번 이상 헹굼", "verdict": "확인", "source": "https://www.kca.go.kr/home//sub.do?menukey=4006&mode=view&no=1001139155"},
+  {"card": 5, "claim": "오일·살균제 등은 넣지 않기", "verdict": "확인", "source": "https://m.korea.kr/multi/visualNewsView.do?newsId=148929630&pWise=mSub&pWiseSub=C6"},
+  {"card": 6, "claim": "습도 60% 이상 주택의 곰팡이 농도가 60% 미만 주택의 평균 2.7배", "verdict": "확인", "source": "http://www.e2news.com/news/articleView.html?idxno=52483"},
+  {"card": 7, "claim": "습도계 확인, 40%보다 낮으면 수건 널기, 하루 3번 10~30분 환기", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+  {"card": 7, "claim": "창에 맺힌 물방울은 바로 닦기", "verdict": "확인", "source": "https://www.molit.go.kr/USR/policyData/m_34681/dtl.jsp?id=4099"},
+  {"card": 8, "claim": "습도는 40~50%, 재고 환기하기", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"}
+]
