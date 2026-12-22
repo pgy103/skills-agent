@@ -1,10 +1,12 @@
 """cards.json 을 HTML 카드로 디자인하고 PNG 이미지로 저장한다.
 
 사용법 (프로젝트 최상위에서)
+  python3 .claude/skills/cardnew/scripts/render.py output/폴더 --record   # 팩트체크한 문구를 기록
   python3 .claude/skills/cardnew/scripts/render.py output/폴더 [--force]
   → 폴더에 cards.html, 01.png~08.png(1080x1350), overview.png
 
-factcheck.json 이 없거나 통과하지 못한 주장이 있으면 만들지 않는다.
+factcheck.json 이 없거나 통과하지 못한 주장이 있거나,
+--record 뒤에 문구가 바뀌었으면 만들지 않는다.
 파이썬 표준 라이브러리와 Chrome/Chromium/Edge 만 쓴다.
 """
 import argparse
@@ -17,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 W, H, COUNT = 1080, 1350, 8
@@ -50,6 +53,8 @@ LAYOUTS = {
     "compare": ("title", "left", "right"),
     "closing": ("title",),
 }
+# 있어도 되는 항목. 여기 없는 항목은 그려지지 않으므로 오류로 알린다
+OPTIONAL = {"cover": ("sub",), "number": ("body",), "closing": ("body",)}
 
 CSS = """
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -116,7 +121,7 @@ if (/^c\\d+$/.test(h)) { document.body.className = 'single'; cards[h.slice(1) - 
 else if (h !== 'measure') document.body.className = 'grid';
 else {
   const bad = cards.flatMap((c, i) => {
-    const m = c.querySelector('.main');
+    const m = c.querySelector('.main'), src = c.querySelector('.foot span');
     // 가운데·아래 정렬은 위로도 넘치므로 scrollHeight 대신 실제 위치를 비교한다
     const box = m.getBoundingClientRect();
     const over = [...m.querySelectorAll('*')].some(e => {
@@ -125,7 +130,7 @@ else {
       return r.top < box.top - 12 || r.bottom > box.bottom + 12 || r.right > box.right + 2
         || (q && p !== e && (r.bottom > q.bottom - 20 || r.right > q.right));
     });
-    return over ? [i + 1] : [];
+    return over || src.scrollWidth > src.clientWidth + 1 ? [i + 1] : [];
   });
   document.body.dataset.overflow = bad.join(',') || 'none';
 }
@@ -148,16 +153,20 @@ def check_cards(data):
         sys.exit(f"cards.json 의 cards 는 객체 {COUNT}개여야 합니다.")
     if not str(data.get("message") or "").strip():
         errors.append("핵심 메시지(message)가 비어 있습니다")
-    if data.get("theme", "cobalt") not in THEMES:
+    if str(data.get("theme", "cobalt")) not in THEMES:
         errors.append(f"theme 은 {', '.join(THEMES)} 중 하나여야 합니다")
     for i, c in enumerate(cards, 1):
         layout = c.get("layout")
-        if layout not in LAYOUTS:
+        if not isinstance(layout, str) or layout not in LAYOUTS:
             errors.append(f"{i}장: 모르는 layout '{layout}'")
             continue
         if (layout == "cover") != (i == 1) or (layout == "closing") != (i == COUNT):
             errors.append(f"{i}장: cover 는 1장, closing 은 {COUNT}장에만 씁니다")
-        errors += [f"{i}장: {key} 가 없습니다" for key in LAYOUTS[layout] if not c.get(key)]
+        errors += [f"{i}장: {key} 가 없습니다" for key in LAYOUTS[layout] if c.get(key) in (None, "", [], {})]
+        known = {"layout", "source", *LAYOUTS[layout], *OPTIONAL.get(layout, ())}
+        errors += [f"{i}장: {layout} 에서는 {key} 가 그려지지 않습니다" for key in c if key not in known]
+        if layout == "number" and not c.get("source"):
+            errors.append(f"{i}장: 수치에는 source 가 필요합니다")
         items = c.get("items")
         if layout in ("list", "steps") and items and not (
                 isinstance(items, list) and 2 <= len(items) <= 4 and all(isinstance(x, str) for x in items)):
@@ -178,14 +187,27 @@ def check_facts(facts):
     errors = []
     for f in facts:
         name = f"{f.get('card')}장 '{f.get('claim', '')}'"
+        if type(f.get("card")) is not int or not 1 <= f["card"] <= COUNT:
+            errors.append(f"{name}: card 는 1~{COUNT} 숫자여야 합니다")
+            continue
         if f.get("verdict") not in ("확인", "의견"):
             errors.append(f"{name}: 판정이 '{f.get('verdict')}' 입니다")
-        elif f["verdict"] == "확인" and not str(f.get("source") or "").startswith("http"):
+        elif f["verdict"] == "확인" and not str(f.get("source") or "").startswith(("https://", "http://")):
             errors.append(f"{name}: 출처 URL이 없습니다")
-    seen = {f.get("card") for f in facts}
+    seen = {f["card"] for f in facts if type(f.get("card")) is int}
     errors += [f"{i}장: 팩트체크 기록이 없습니다" for i in range(1, COUNT + 1) if i not in seen]
     if errors:
         sys.exit("팩트체크를 통과하지 못했습니다:\n- " + "\n- ".join(errors))
+
+
+def check_unchanged(cards, checked):
+    """팩트체크한 뒤 바뀐 장이 있으면 멈춘다."""
+    if not isinstance(checked, list) or len(checked) != COUNT:
+        sys.exit("checked.json 이 올바르지 않습니다. 팩트체크 뒤 --record 를 다시 실행하세요.")
+    changed = [str(i) for i, (now, old) in enumerate(zip(cards, checked), 1) if now != old]
+    if changed:
+        sys.exit(f"팩트체크 뒤에 문구가 바뀌었습니다: {', '.join(changed)}장. "
+                 "그 장을 다시 팩트체크해 factcheck.json 을 고치고 --record 를 실행하세요.")
 
 
 def esc(text):
@@ -286,39 +308,55 @@ def main():
     ap = argparse.ArgumentParser(description="cards.json 을 카드뉴스 이미지로 만든다.")
     ap.add_argument("folder", help="cards.json 과 factcheck.json 이 있는 폴더")
     ap.add_argument("--force", action="store_true", help="이미 있는 이미지를 새로 만든다")
+    ap.add_argument("--record", action="store_true", help="팩트체크를 마친 문구를 checked.json 에 기록한다")
     args = ap.parse_args()
     folder = Path(args.folder).resolve()
     data = load(folder / "cards.json")
     cards = check_cards(data)
     check_facts(load(folder / "factcheck.json"))
+    if args.record:
+        (folder / "checked.json").write_text(json.dumps(cards, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("팩트체크한 문구를 기록했습니다: checked.json")
+        return
+    check_unchanged(cards, load(folder / "checked.json"))
 
     page = folder / "cards.html"
     images = [folder / f"{i:02d}.png" for i in range(1, COUNT + 1)] + [folder / "overview.png"]
     if not args.force and any(p.exists() for p in [page, *images]):
         sys.exit("이미 만든 카드가 있습니다. 새 폴더를 쓰거나, 다시 만들려면 --force 를 붙이세요.")
-    for p in images:  # 실패했을 때 옛 이미지가 새것처럼 남지 않게
-        p.unlink(missing_ok=True)
-    page.write_text(build_html(data, cards), encoding="utf-8")
+    # 임시 폴더에 다 만든 뒤 한꺼번에 바꾼다. 실패하면 이전 결과가 그대로 남는다
+    with tempfile.TemporaryDirectory(prefix=".render-", dir=folder) as tmp:
+        make(data, cards, Path(tmp), page, images)
+    print(f"저장: {folder.name}/ 에 카드 {COUNT}장({W}x{H}), overview.png, cards.html")
+
+
+def make(data, cards, tmp, page, images):
+    draft = tmp / page.name
+    draft.write_text(build_html(data, cards), encoding="utf-8")
 
     browser = find_browser()
     if not browser:
+        for p in images:  # 새 HTML 옆에 옛 이미지를 남기지 않는다
+            p.unlink(missing_ok=True)
+        draft.replace(page)
         sys.exit(f"Chrome/Chromium/Edge 가 없어 이미지는 만들지 못했습니다. {page.name} 은 저장했습니다.")
     if sys.platform.startswith("linux") and shutil.which("fc-list") and not subprocess.run(
             ["fc-list", ":lang=ko"], capture_output=True, text=True).stdout.strip():
         sys.exit("한글 글꼴이 없습니다. fonts-noto-cjk 를 설치하세요.")
 
-    url = page.as_uri()
+    url = draft.as_uri()
     found = re.search(r'data-overflow="([^"]*)"', chrome(browser, "--dump-dom", url + "#measure").stdout)
     if not found:
         sys.exit("글 넘침 검사를 하지 못했습니다. 다시 실행해 보세요.")
     if found.group(1) != "none":
-        page.unlink()
-        sys.exit(f"글이 넘칩니다: {found.group(1)}장. 문구를 줄이고 다시 실행하세요.")
+        sys.exit(f"글이 넘칩니다: {found.group(1)}장. 문구(또는 출처 표기)를 줄이고 다시 실행하세요.")
 
-    for i, path in enumerate(images[:COUNT], 1):
-        shoot(browser, f"{url}#c{i}", path, W, H)
-    shoot(browser, url, images[-1], 1848, 1152)
-    print(f"저장: {folder.name}/ 에 카드 {COUNT}장({W}x{H}), overview.png, cards.html")
+    jobs = [(f"{url}#c{i}", tmp / p.name, W, H) for i, p in enumerate(images[:COUNT], 1)]
+    jobs.append((url, tmp / images[-1].name, 1848, 1152))
+    with ThreadPoolExecutor(3) as pool:  # 브라우저를 한 번에 3개까지만 띄운다
+        list(pool.map(lambda job: shoot(browser, *job), jobs))
+    for p in [page, *images]:
+        (tmp / p.name).replace(p)
 
 
 if __name__ == "__main__":
