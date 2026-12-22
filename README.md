@@ -45,3 +45,7 @@ Actions 탭의 **Skill review → Run workflow**로 전체 스킬을 직접 검�
 필요한 비밀값(Settings → Secrets and variables → Actions)은 둘 중 하나입니다.
 - `CLAUDE_CODE_OAUTH_TOKEN`: Pro/Max 구독. 내 컴퓨터에서 `claude setup-token`으로 발급
 - `ANTHROPIC_API_KEY`: API 키
+
+## 이슈·PR에서 Claude 부르기
+
+`.github/workflows/claude.yml`: 이슈나 PR 댓글에 `@claude`를 쓰면 Claude가 답합니다(쓰기 권한이 있는 사람의 댓글만). 저장소에 Claude GitHub 앱이 설치되어 있어야 합니다.
