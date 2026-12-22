@@ -128,6 +128,7 @@ else {
       const r = e.getBoundingClientRect();
       const p = e.closest('.pair > div'), q = p && p.getBoundingClientRect();
       return r.top < box.top - 12 || r.bottom > box.bottom + 12 || r.right > box.right + 2
+        || (e.className === 'value' && e.scrollWidth > e.clientWidth + 1)
         || (q && p !== e && (r.bottom > q.bottom - 20 || r.right > q.right));
     });
     return over || src.scrollWidth > src.clientWidth + 1 ? [i + 1] : [];
@@ -174,6 +175,9 @@ def check_cards(data):
         if layout == "compare":
             errors += [f"{i}장: {s} 에 label 과 text 가 필요합니다" for s in ("left", "right")
                        if c.get(s) and not (isinstance(c[s], dict) and c[s].get("label") and c[s].get("text"))]
+        plain = json.dumps({k: v for k, v in c.items() if k != "title"}, ensure_ascii=False)
+        if "**" in plain or str(c.get("title", "")).count("**") not in (0, 2):
+            errors.append(f"{i}장: **강조** 는 title 에서 한 번만 쓸 수 있습니다")
         if layout == "number" and len(str(c.get("value", ""))) > 8:
             errors.append(f"{i}장: value 는 8자 이하여야 합니다")
     if errors:
@@ -181,7 +185,7 @@ def check_cards(data):
     return cards
 
 
-def check_facts(facts):
+def check_facts(facts, cards):
     if not isinstance(facts, list) or not all(isinstance(f, dict) for f in facts):
         sys.exit("factcheck.json 은 객체 목록이어야 합니다.")
     errors = []
@@ -190,12 +194,17 @@ def check_facts(facts):
         if type(f.get("card")) is not int or not 1 <= f["card"] <= COUNT:
             errors.append(f"{name}: card 는 1~{COUNT} 숫자여야 합니다")
             continue
+        if not str(f.get("claim") or "").strip():
+            errors.append(f"{name}: claim 이 비어 있습니다")
         if f.get("verdict") not in ("확인", "의견"):
             errors.append(f"{name}: 판정이 '{f.get('verdict')}' 입니다")
-        elif f["verdict"] == "확인" and not str(f.get("source") or "").startswith(("https://", "http://")):
+        elif f["verdict"] == "확인" and not re.match(r"https?://[^\s/]+\.[^\s/]+", str(f.get("source") or "")):
             errors.append(f"{name}: 출처 URL이 없습니다")
     seen = {f["card"] for f in facts if type(f.get("card")) is int}
     errors += [f"{i}장: 팩트체크 기록이 없습니다" for i in range(1, COUNT + 1) if i not in seen]
+    proven = {f["card"] for f in facts if type(f.get("card")) is int and f.get("verdict") == "확인"}
+    errors += [f"{i}장: 출처가 있는 장인데 '확인' 판정이 없습니다" for i, c in enumerate(cards, 1)
+               if c.get("source") and i in seen and i not in proven]
     if errors:
         sys.exit("팩트체크를 통과하지 못했습니다:\n- " + "\n- ".join(errors))
 
@@ -211,7 +220,9 @@ def check_unchanged(cards, checked):
 
 
 def esc(text):
-    return html.escape(str(text)).replace("\n", "<br>")
+    # "50%로" 가 % 뒤에서 줄이 갈라지지 않게 보이지 않는 연결 문자(U+2060)를 넣는다
+    text = re.sub(r"([%℃])(?=[가-힣])", "\\1\u2060", str(text))
+    return html.escape(text).replace("\n", "<br>")
 
 
 def rich(text):
@@ -313,7 +324,7 @@ def main():
     folder = Path(args.folder).resolve()
     data = load(folder / "cards.json")
     cards = check_cards(data)
-    check_facts(load(folder / "factcheck.json"))
+    check_facts(load(folder / "factcheck.json"), cards)
     if args.record:
         (folder / "checked.json").write_text(json.dumps(cards, ensure_ascii=False, indent=1), encoding="utf-8")
         print("팩트체크한 문구를 기록했습니다: checked.json")
