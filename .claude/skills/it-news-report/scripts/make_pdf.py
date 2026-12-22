@@ -7,6 +7,7 @@
 PDF 이름은 항상 보고서와 같다. 이미 있으면 덮어쓰지 않고 멈춘다.
 보고서 .md 를 HTML로 바꾼 뒤 Chrome/Chromium/Edge 헤드리스로 인쇄한다.
 """
+import argparse
 import html
 import platform
 import re
@@ -163,19 +164,33 @@ def warn_if_no_korean_font():
               "fonts-noto-cjk(또는 fonts-nanum)를 설치하세요.", file=sys.stderr)
 
 
+def count_pages(pdf):
+    """PDF의 쪽수. 알 수 없으면 0."""
+    try:
+        return len(re.findall(rb"/Type\s*/Page(?!s)", pdf.read_bytes()))
+    except OSError:
+        return 0
+
+
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("사용법: python3 make_pdf.py 보고서.md")
-    src = Path(sys.argv[1]).resolve()
-    if not src.exists():
-        sys.exit(f"파일이 없습니다: {src.name}")
+    ap = argparse.ArgumentParser(description="IT 뉴스 보고서(.md)를 A4 PDF로 만든다.")
+    ap.add_argument("report", help="보고서 파일(.md)")
+    src = Path(ap.parse_args().report).resolve()
+    if not src.is_file():
+        sys.exit(f"보고서 파일이 없습니다: {src.name}")
+    try:
+        md = src.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        sys.exit(f"UTF-8 텍스트가 아닙니다: {src.name}")
+    if not md.strip():
+        sys.exit(f"보고서가 비어 있습니다: {src.name}")
 
     pdf, html_path = src.with_suffix(".pdf"), src.with_suffix(".html")
     if pdf.exists():
         sys.exit(f"이미 있습니다: {pdf.name} (덮어쓰지 않습니다. 새 보고서는 _2 를 붙인 .md 로 만드세요)")
 
     # 브라우저가 없어도 HTML은 남겨 직접 인쇄할 수 있게 한다
-    html_path.write_text(md_to_html(src.read_text(encoding="utf-8")), encoding="utf-8")
+    html_path.write_text(md_to_html(md), encoding="utf-8")
 
     browser = find_browser()
     if not browser:
@@ -188,13 +203,16 @@ def main():
                             f"--print-to-pdf={pdf}", html_path.as_uri()],
                            capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
+        pdf.unlink(missing_ok=True)  # 반쯤 쓴 PDF가 다음 실행을 막지 않게
         sys.exit(f"PDF 저장 실패: 브라우저가 {TIMEOUT}초 안에 끝나지 않았습니다. "
                  f"{html_path.name} 을 브라우저로 열어 직접 저장하세요.")
 
     if not pdf.exists() or pdf.stat().st_size == 0:
+        pdf.unlink(missing_ok=True)
         tail = "\n".join((r.stderr or "").strip().splitlines()[-5:])
         sys.exit(f"PDF 저장 실패 (종료 코드 {r.returncode})" + (f"\n{tail}" if tail else ""))
-    print(f"PDF 저장: {pdf.name} ({pdf.stat().st_size // 1024} KB)")
+    pages = count_pages(pdf)
+    print(f"PDF 저장: {pdf.name} ({pdf.stat().st_size // 1024} KB" + (f", {pages}쪽)" if pages else ")"))
 
 
 if __name__ == "__main__":
