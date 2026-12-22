@@ -1,0 +1,36 @@
+name: 카드뉴스 주문
+description: 주제를 적으면 8장짜리 카드뉴스를 만들어 이 이슈에 올립니다.
+title: "[카드뉴스] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        제목은 `[카드뉴스]` 로 시작해야 합니다. 이슈와 완성 이미지는 저장소를 볼 수 있는 모두에게 보입니다. 개인정보를 적지 마세요.
+        저장소 소유자, 구성원, 협업자의 주문만 만들어집니다.
+  - type: input
+    id: topic
+    attributes:
+      label: 주제
+      placeholder: 예) 겨울철 난방비 줄이는 방법
+    validations:
+      required: true
+  - type: input
+    id: audience
+    attributes:
+      label: 대상 독자
+      placeholder: 예) 자취하는 20대
+  - type: dropdown
+    id: theme
+    attributes:
+      label: 색
+      options:
+        - 알아서
+        - cobalt (파랑)
+        - forest (초록)
+        - tangerine (주황)
+        - plum (보라)
+      default: 0
+  - type: textarea
+    id: notes
+    attributes:
+      label: 꼭 넣거나 뺄 내용

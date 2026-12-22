@@ -3,6 +3,7 @@
 
 # 실행 결과물과 기록
 reports/
+output/
 send_log.txt
 
 # macOS / Python

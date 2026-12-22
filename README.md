@@ -7,6 +7,9 @@ Claude Code에서 쓰는 스킬과 서브에이전트 모음입니다.
 | 경로 | 종류 | 하는 일 |
 |---|---|---|
 | `.claude/skills/it-news-report/` | 스킬 | 오늘의 IT 뉴스를 웹에서 검색해 한국어 보고서로 정리하고 PDF로 저장합니다. 요청하면 텔레그램으로도 보냅니다. |
+| `.claude/skills/cardnew/` | 스킬 | 주제 하나로 8장짜리 카드뉴스를 만듭니다(자료조사 → 핵심 메시지 → 문구 → 팩트체크 → HTML 디자인 → PNG). |
+| `.claude/agents/card-researcher.md` | 서브에이전트 | 카드뉴스 자료조사. 출처가 달린 사실 목록을 돌려줍니다. |
+| `.claude/agents/card-factchecker.md` | 서브에이전트 | 카드뉴스 팩트체크. 장별로 주장을 검증합니다. |
 | `.claude/agents/skill-reviewer.md` | 서브에이전트 | 스킬(SKILL.md와 scripts/)을 검토해 문제점과 고치는 법을 보고합니다. 파일은 고치지 않습니다. |
 
 ## 사용법
@@ -31,6 +34,17 @@ Claude Code에서 쓰는 스킬과 서브에이전트 모음입니다.
 
 `.env`와 `reports/`는 `.gitignore`에 들어 있어 올라가지 않습니다.
 `.claude/` 폴더만 다른 프로젝트에 복사해 쓸 때는 그 프로젝트의 `.gitignore`에도 `.env`, `reports/`, `send_log.txt`를 먼저 넣으세요.
+
+### cardnew
+
+`/cardnew 겨울철 난방비 줄이는 방법`처럼 입력합니다. 팩트체크가 끝나면 문구를 보여 주고, 확인을 받은 뒤 이미지를 만듭니다. 결과는 `output/날짜_주제/`에 저장됩니다. Chrome(또는 Edge)이 필요합니다.
+
+**깃허브 이슈로 주문** (`.github/workflows/cardnews-order.yml`)
+
+1. **Issues → New issue → 카드뉴스 주문**에 주제를 적습니다. 완성되면 이미지가 댓글로 달립니다.
+2. 고치려면 그 이슈에 `/cardnew 표지를 질문으로 바꿔 줘`처럼 댓글을 답니다. 처음부터 새로 만듭니다.
+
+저장소 소유자, 구성원, 협업자가 연 이슈만 처리합니다. 이미지는 `cardnews-output` 브랜치에 저장되며, 공개 저장소이므로 누구나 볼 수 있습니다. 비밀값은 아래 자동 검토와 같은 것을 씁니다.
 
 ## 자동 검토 (GitHub Actions)
 
