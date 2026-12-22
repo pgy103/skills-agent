@@ -1,18 +1,19 @@
 """텔레그램 봇으로 보고서를 보낸다.
 
-사용법
-  python3 send_telegram.py 보고서.md            # 본문을 메시지로 보내고 파일도 첨부
-  python3 send_telegram.py 보고서.md --no-file  # 메시지만
-  python3 send_telegram.py 보고서.md --dry-run  # 보내지 않고 나눠질 메시지만 출력
-  python3 send_telegram.py --chat-id            # 봇에게 말을 건 채팅방 ID 확인
+사용법 (프로젝트 최상위에서)
+  python3 .claude/skills/it-news-report/scripts/send_telegram.py 보고서.md            # 메시지 + 파일 첨부
+  python3 .claude/skills/it-news-report/scripts/send_telegram.py 보고서.md --no-file  # 메시지만
+  python3 .claude/skills/it-news-report/scripts/send_telegram.py 보고서.md --dry-run  # 보내지 않고 미리보기
+  python3 .claude/skills/it-news-report/scripts/send_telegram.py --chat-id            # 채팅방 ID 확인
 
-비밀값은 day6/.env 에서 읽는다.
+비밀값은 프로젝트 최상위(.claude 폴더가 있는 곳)의 .env 에서 읽는다.
   TELEGRAM_BOT_TOKEN=123456:ABC...
   TELEGRAM_CHAT_ID=123456789
-기록(send_log.txt)과 화면 출력에는 토큰을 남기지 않는다.
+화면 출력과 기록(send_log.txt)에는 토큰을 남기지 않는다.
 """
 import argparse
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -20,20 +21,33 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-DAY6 = Path(__file__).resolve().parents[4]  # day6/.claude/skills/it-news-report/scripts
-ENV_FILE = DAY6 / ".env"
-LOG_FILE = DAY6 / "send_log.txt"
+ROOT = Path(__file__).resolve().parents[4]  # <ROOT>/.claude/skills/it-news-report/scripts
+ENV_FILE = ROOT / ".env"
+LOG_FILE = ROOT / "send_log.txt"
 LIMIT = 4000  # 텔레그램 메시지 한도는 4096자, 여유를 둔다
+TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]{20,}")
+CHAT_RE = re.compile(r"-?\d+|@[A-Za-z0-9_]{5,}")
+
+
+class SendError(Exception):
+    """토큰이 들어가지 않은 오류 메시지만 담는다."""
 
 
 def load_env():
     env = {}
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                env[k.strip()] = v.strip().strip('"').strip("'")
+    if not ENV_FILE.exists():
+        return env
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        v = v.strip()
+        if v[:1] in "\"'" and v[:1] and v.count(v[0]) >= 2:
+            v = v[1:v.index(v[0], 1)]  # 따옴표 안만
+        else:
+            v = re.split(r"\s+#", v, maxsplit=1)[0].strip()  # 뒤에 붙은 # 주석 제거
+        env[k.strip()] = v
     return env
 
 
@@ -48,15 +62,21 @@ def api(token, method, data=None, body=None, headers=None):
     if data is not None:
         body = json.dumps(data).encode("utf-8")
         headers = {"Content-Type": "application/json"}
-    req = urllib.request.Request(url, data=body, headers=headers or {})
     try:
+        req = urllib.request.Request(url, data=body, headers=headers or {})
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")
-        raise RuntimeError(f"{method} 실패 (HTTP {e.code}): {detail}") from None
+        try:
+            detail = json.loads(e.read().decode("utf-8", "replace")).get("description", "")
+        except Exception:
+            detail = ""
+        raise SendError(f"{method} 실패 (HTTP {e.code}) {detail}".strip()) from None
     except urllib.error.URLError as e:
-        raise RuntimeError(f"{method} 접속 실패: {e.reason}") from None
+        reason = e.reason if isinstance(e.reason, str) else type(e.reason).__name__
+        raise SendError(f"{method} 접속 실패: {reason}") from None
+    except Exception as e:  # 시간 초과, 잘못된 URL 등. 메시지에 URL(토큰)이 들어갈 수 있어 종류만 알린다
+        raise SendError(f"{method} 실패: {type(e).__name__}") from None
 
 
 def split_text(text):
@@ -95,8 +115,18 @@ def send_document(token, chat_id, path):
                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
 
 
+def check_token(token):
+    if not token:
+        sys.exit(".env 에 TELEGRAM_BOT_TOKEN 이 없습니다.")
+    if not TOKEN_RE.fullmatch(token):
+        sys.exit(".env 의 TELEGRAM_BOT_TOKEN 형식이 맞지 않습니다(숫자:영문 형태). 공백·따옴표·주석을 확인하세요.")
+
+
 def show_chat_ids(token):
-    res = api(token, "getUpdates")
+    try:
+        res = api(token, "getUpdates")
+    except SendError as e:
+        sys.exit(f"채팅방 확인 실패: {e}")
     seen = {}
     for u in res.get("result", []):
         msg = u.get("message") or u.get("channel_post") or {}
@@ -118,12 +148,11 @@ def main():
     a = p.parse_args()
 
     env = load_env()
-    token = env.get("TELEGRAM_BOT_TOKEN")
-    chat_id = env.get("TELEGRAM_CHAT_ID")
+    token = env.get("TELEGRAM_BOT_TOKEN", "")
+    chat_id = env.get("TELEGRAM_CHAT_ID", "")
 
     if a.chat_id:
-        if not token:
-            sys.exit("day6/.env 에 TELEGRAM_BOT_TOKEN 이 없습니다.")
+        check_token(token)
         show_chat_ids(token)
         return
 
@@ -141,20 +170,25 @@ def main():
         print(f"[미리보기] 메시지 {len(chunks)}개, 파일 첨부: {'아니오' if a.no_file else path.name}")
         return
 
-    missing = [k for k, v in (("TELEGRAM_BOT_TOKEN", token), ("TELEGRAM_CHAT_ID", chat_id)) if not v]
-    if missing:
-        sys.exit(f"day6/.env 에 {', '.join(missing)} 가 없습니다.")
+    check_token(token)
+    if not chat_id:
+        sys.exit(".env 에 TELEGRAM_CHAT_ID 가 없습니다.")
+    if not CHAT_RE.fullmatch(chat_id):
+        sys.exit(".env 의 TELEGRAM_CHAT_ID 형식이 맞지 않습니다(숫자). 공백·주석을 확인하세요.")
 
+    sent = 0
+    total = len(chunks) + (0 if a.no_file else 1)
     try:
         for c in chunks:
             api(token, "sendMessage", {"chat_id": chat_id, "text": c,
                                        "disable_web_page_preview": True})
+            sent += 1
         if not a.no_file:
             send_document(token, chat_id, path)
-    except RuntimeError as e:
-        msg = str(e).replace(token, "***")
-        log(f"실패  {path.name}  {msg}")
-        sys.exit(f"전송 실패: {msg}")
+            sent += 1
+    except SendError as e:
+        log(f"실패  {path.name}  {sent}/{total}개 보냄  {e}")
+        sys.exit(f"전송 실패: {e}\n이미 {sent}/{total}개를 보냈습니다. 다시 보내면 앞부분이 중복됩니다.")
 
     log(f"성공  {path.name}  메시지 {len(chunks)}개{'' if a.no_file else ' + 파일'}")
     print(f"전송 완료: 메시지 {len(chunks)}개{'' if a.no_file else ', 파일 1개'}")

@@ -1,29 +1,39 @@
 """IT 뉴스 보고서(.md)를 A4 PDF로 만든다.
 
-사용법
-  python3 make_pdf.py reports/it_news_20261222.md
-  → reports/it_news_20261222.pdf (이미 있으면 _2, _3 을 붙여 새로 만든다)
+사용법 (프로젝트 최상위에서)
+  python3 .claude/skills/it-news-report/scripts/make_pdf.py reports/it_news_20261222.md
+  → reports/it_news_20261222.pdf 와 중간 파일 .html
 
-보고서 .md 를 HTML로 바꾼 뒤 Chrome 헤드리스로 인쇄한다(day4 report.py 와 같은 방식).
-중간 HTML 은 PDF 옆에 같은 이름으로 남는다.
+PDF 이름은 항상 보고서와 같다. 이미 있으면 덮어쓰지 않고 멈춘다.
+보고서 .md 를 HTML로 바꾼 뒤 Chrome/Chromium/Edge 헤드리스로 인쇄한다.
 """
 import html
+import platform
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-CHROME_PATHS = [
+BROWSER_PATHS = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
 ]
-URL_RE = re.compile(r"(https?://\S+)")
+BROWSER_NAMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"]
+TIMEOUT = 120
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
+TRAILING = ").,;:!?]"  # 링크 끝에 붙은 문장부호는 링크에서 뺀다
+LABELS = ("무슨 일", "왜 중요", "출처")  # 굵은 이름표로 바꿀 이름
 
 CSS = """
 @page { size: A4; margin: 16mm 15mm; }
 * { box-sizing: border-box; }
-body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic",
+       "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", sans-serif;
        color: #1f2328; font-size: 10.5pt; line-height: 1.6; margin: 0; }
 h1 { font-size: 19pt; margin: 0 0 4px; }
 .date { color: #57606a; margin-bottom: 18px; }
@@ -46,19 +56,25 @@ li { margin: 3px 0; }
 def linkify(text):
     out, last = [], 0
     for m in URL_RE.finditer(text):
+        url, end = m.group(0), m.end()
+        while url and url[-1] in TRAILING:
+            # 짝이 맞는 괄호는 주소의 일부(위키 주소 등)로 보고 남긴다
+            if url[-1] == ")" and url.count("(") >= url.count(")"):
+                break
+            url, end = url[:-1], end - 1
         out.append(html.escape(text[last:m.start()]))
-        url = m.group(1)
         out.append(f'<a href="{html.escape(url)}">{html.escape(url)}</a>')
-        last = m.end()
+        last = end
     out.append(html.escape(text[last:]))
     return "".join(out)
 
 
 def bullet(text):
-    """'무슨 일: ...' 처럼 앞에 이름표가 있으면 굵게."""
-    m = re.match(r"^([^:：]{1,8})[:：]\s*(.*)$", text)
-    if m and not text.startswith("http"):
-        return f'<span class="label">{html.escape(m.group(1))}:</span> {linkify(m.group(2))}'
+    """'무슨 일: ...' 처럼 정해진 이름표만 굵게 한다."""
+    for label in LABELS:
+        m = re.match(rf"^{label}\s*[:：]\s*(.*)$", text)
+        if m:
+            return f'<span class="label">{html.escape(label)}:</span> {linkify(m.group(1))}'
     return linkify(text)
 
 
@@ -126,13 +142,25 @@ def md_to_html(md):
             f"<body>{''.join(body)}</body></html>")
 
 
-def free_path(path):
-    if not path.exists():
-        return path
-    n = 2
-    while (p := path.with_name(f"{path.stem}_{n}{path.suffix}")).exists():
-        n += 1
-    return p
+def find_browser():
+    for p in BROWSER_PATHS:
+        if Path(p).exists():
+            return p
+    for name in BROWSER_NAMES:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def warn_if_no_korean_font():
+    """리눅스에서 한글 글꼴이 없으면 PDF의 한글이 네모(□)로 깨진다."""
+    if platform.system() != "Linux" or not shutil.which("fc-list"):
+        return
+    r = subprocess.run(["fc-list", ":lang=ko"], capture_output=True, text=True)
+    if not r.stdout.strip():
+        print("경고: 한글 글꼴이 없어 PDF의 한글이 깨질 수 있습니다. "
+              "fonts-noto-cjk(또는 fonts-nanum)를 설치하세요.", file=sys.stderr)
 
 
 def main():
@@ -142,19 +170,30 @@ def main():
     if not src.exists():
         sys.exit(f"파일이 없습니다: {src.name}")
 
-    browser = next((p for p in CHROME_PATHS if Path(p).exists()), None) or shutil.which("google-chrome")
-    if not browser:
-        sys.exit("Chrome/Edge를 찾지 못했습니다. HTML을 브라우저로 열어 Cmd+P → 'PDF로 저장'을 쓰세요.")
+    pdf, html_path = src.with_suffix(".pdf"), src.with_suffix(".html")
+    if pdf.exists():
+        sys.exit(f"이미 있습니다: {pdf.name} (덮어쓰지 않습니다. 새 보고서는 _2 를 붙인 .md 로 만드세요)")
 
-    pdf = free_path(src.with_suffix(".pdf"))
-    html_path = pdf.with_suffix(".html")
+    # 브라우저가 없어도 HTML은 남겨 직접 인쇄할 수 있게 한다
     html_path.write_text(md_to_html(src.read_text(encoding="utf-8")), encoding="utf-8")
 
-    subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                    f"--print-to-pdf={pdf}", html_path.as_uri()],
-                   capture_output=True, timeout=120)
+    browser = find_browser()
+    if not browser:
+        sys.exit(f"Chrome/Chromium/Edge를 찾지 못했습니다. {html_path.name} 을 브라우저로 열어 "
+                 "Cmd+P(Ctrl+P) → 'PDF로 저장'을 쓰세요.")
+    warn_if_no_korean_font()
+
+    try:
+        r = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                            f"--print-to-pdf={pdf}", html_path.as_uri()],
+                           capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"PDF 저장 실패: 브라우저가 {TIMEOUT}초 안에 끝나지 않았습니다. "
+                 f"{html_path.name} 을 브라우저로 열어 직접 저장하세요.")
+
     if not pdf.exists() or pdf.stat().st_size == 0:
-        sys.exit("PDF 저장 실패")
+        tail = "\n".join((r.stderr or "").strip().splitlines()[-5:])
+        sys.exit(f"PDF 저장 실패 (종료 코드 {r.returncode})" + (f"\n{tail}" if tail else ""))
     print(f"PDF 저장: {pdf.name} ({pdf.stat().st_size // 1024} KB)")
 
 
