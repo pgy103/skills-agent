@@ -1,0 +1,11 @@
+# 비밀값
+.env
+
+# 실행 결과물과 기록
+reports/
+send_log.txt
+
+# macOS / Python
+.DS_Store
+__pycache__/
+.claude/settings.local.json
