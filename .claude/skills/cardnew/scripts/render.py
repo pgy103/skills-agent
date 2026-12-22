@@ -196,24 +196,34 @@ def check_facts(facts, cards):
             continue
         if not str(f.get("claim") or "").strip():
             errors.append(f"{name}: claim 이 비어 있습니다")
-        if f.get("verdict") not in ("확인", "의견"):
+        if f.get("verdict") not in ("확인", "의견", "제공"):
             errors.append(f"{name}: 판정이 '{f.get('verdict')}' 입니다")
         elif f["verdict"] == "확인" and not re.match(r"https?://[^\s/]+\.[^\s/]+", str(f.get("source") or "")):
             errors.append(f"{name}: 출처 URL이 없습니다")
     seen = {f["card"] for f in facts if type(f.get("card")) is int}
     errors += [f"{i}장: 팩트체크 기록이 없습니다" for i in range(1, COUNT + 1) if i not in seen]
-    proven = {f["card"] for f in facts if type(f.get("card")) is int and f.get("verdict") == "확인"}
-    errors += [f"{i}장: 출처가 있는 장인데 '확인' 판정이 없습니다" for i, c in enumerate(cards, 1)
+    proven = {f["card"] for f in facts if type(f.get("card")) is int and f.get("verdict") in ("확인", "제공")}
+    errors += [f"{i}장: 출처가 있는 장인데 '확인'이나 '제공' 판정이 없습니다" for i, c in enumerate(cards, 1)
                if c.get("source") and i in seen and i not in proven]
     if errors:
         sys.exit("팩트체크를 통과하지 못했습니다:\n- " + "\n- ".join(errors))
+    given = sorted({f["card"] for f in facts if f["verdict"] == "제공"})
+    if given:
+        print(f"알림: 웹에서 확인하지 못한 사용자 제공 내용이 있습니다: {', '.join(map(str, given))}장")
 
 
-def check_unchanged(cards, checked):
+def snapshot(data):
+    """카드에 그려지는 글. 팩트체크 뒤 바뀌었는지 비교하는 기준이다."""
+    return {"brand": data.get("brand") or "", "cards": data["cards"]}
+
+
+def check_unchanged(data, checked):
     """팩트체크한 뒤 바뀐 장이 있으면 멈춘다."""
-    if not isinstance(checked, list) or len(checked) != COUNT:
+    if not isinstance(checked, dict) or len(checked.get("cards") or []) != COUNT:
         sys.exit("checked.json 이 올바르지 않습니다. 팩트체크 뒤 --record 를 다시 실행하세요.")
-    changed = [str(i) for i, (now, old) in enumerate(zip(cards, checked), 1) if now != old]
+    changed = [str(i) for i, (now, old) in enumerate(zip(data["cards"], checked["cards"]), 1) if now != old]
+    if snapshot(data)["brand"] != checked.get("brand"):
+        sys.exit("팩트체크 뒤에 brand 가 바뀌었습니다. 사용자가 준 이름인지 확인하고 --record 를 실행하세요.")
     if changed:
         sys.exit(f"팩트체크 뒤에 문구가 바뀌었습니다: {', '.join(changed)}장. "
                  "그 장을 다시 팩트체크해 factcheck.json 을 고치고 --record 를 실행하세요.")
@@ -326,10 +336,10 @@ def main():
     cards = check_cards(data)
     check_facts(load(folder / "factcheck.json"), cards)
     if args.record:
-        (folder / "checked.json").write_text(json.dumps(cards, ensure_ascii=False, indent=1), encoding="utf-8")
+        (folder / "checked.json").write_text(json.dumps(snapshot(data), ensure_ascii=False, indent=1), encoding="utf-8")
         print("팩트체크한 문구를 기록했습니다: checked.json")
         return
-    check_unchanged(cards, load(folder / "checked.json"))
+    check_unchanged(data, load(folder / "checked.json"))
 
     page = folder / "cards.html"
     images = [folder / f"{i:02d}.png" for i in range(1, COUNT + 1)] + [folder / "overview.png"]
