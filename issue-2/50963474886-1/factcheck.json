@@ -1,0 +1,12 @@
+[
+ {"card": 1, "claim": "겨울 자취방 습도 몇 %가 좋을까", "verdict": "의견", "source": ""},
+ {"card": 2, "claim": "빨래 1회분이 실내에서 마르며 약 2L의 물을 내놓아 방에 습기가 늘어난다", "verdict": "확인", "source": "https://gsamediacentre.co.uk/media-release-think-before-you-hang/"},
+ {"card": 3, "claim": "겨울철 적정 실내 습도 40~50%, 실내 온도 18~20℃", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+ {"card": 4, "claim": "건조하면 점막·피부·눈이 마르고 호흡기·알레르기 질환이 생길 수 있다", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+ {"card": 5, "claim": "EPA는 60% 미만, 가능하면 30~50%를 권한다", "verdict": "확인", "source": "https://www.epa.gov/mold/brief-guide-mold-moisture-and-your-home"},
+ {"card": 6, "claim": "습기·곰팡이가 있는 건물 거주자는 호흡기 증상·천식 위험이 최대 75% 높을 수 있다. 습도 % 기준 수치가 아니다", "verdict": "확인", "source": "https://www.who.int/europe/news/item/16-07-2009-who-publishes-first-indoor-air-quality-guidelines-on-dampness-and-mouldair"},
+ {"card": 7, "claim": "습도계 확인, 하루 3번 10~30분 이상 환기", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"},
+ {"card": 7, "claim": "가습은 50% 이하로, 물은 매일 새로", "verdict": "확인", "source": "https://www.epa.gov/indoor-air-quality-iaq/use-and-care-home-humidifiers"},
+ {"card": 7, "claim": "가습기에는 아무것도 넣지 않기", "verdict": "확인", "source": "https://m.korea.kr/multi/visualNewsView.do?newsId=148929630"},
+ {"card": 8, "claim": "겨울 실내 습도는 40~50%", "verdict": "확인", "source": "https://health.kdca.go.kr/healthinfo/biz/health/gnrlzHealthInfo/gnrlzHealthInfo/gnrlzHealthInfoView.do?cntnts_sn=2048"}
+]
